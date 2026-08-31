@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>我的雲端帳本</title>
+    <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+    <style>
+        :root {
+            --bg-page: #FFFBE6;
+            --card-bg: #FFFFFF;
+            --text-main: #333333;
+            --text-sub: #666666;
+            --border-color: #333333;
+            
+            --theme-color: #F5A623;
+            --theme-light: #FFF8E1;
+            --btn-num-bg: #FFFFFF;
+            --btn-op-bg: #FFE082;
+            --btn-save-bg: #FFB300;
+            --amount-bg: #FFF3E0;
+        }
+
+        /* 7 款獨立調色盤主題 */
+        body[data-theme="yellow"] {
+            --theme-color: #F5A623; --theme-light: #FFF9E6; --btn-op-bg: #FFE082; --btn-save-bg: #FFB300; --amount-bg: #FFF8E1;
+        }
+        body[data-theme="pink"] {
+            --theme-color: #E91E63; --theme-light: #FCE4EC; --btn-op-bg: #F8BBD0; --btn-save-bg: #EC407A; --amount-bg: #FCE4EC;
+        }
+        body[data-theme="purple"] {
+            --theme-color: #9C27B0; --theme-light: #F3E5F5; --btn-op-bg: #E1BEE7; --btn-save-bg: #AB47BC; --amount-bg: #F3E5F5;
+        }
+        body[data-theme="brown"] {
+            --theme-color: #795548; --theme-light: #EFEBE9; --btn-op-bg: #D7CCC8; --btn-save-bg: #8D6E63; --amount-bg: #EFEBE9;
+        }
+        body[data-theme="green"] {
+            --theme-color: #4CAF50; --theme-light: #E8F5E9; --btn-op-bg: #C8E6C9; --btn-save-bg: #66BB6A; --amount-bg: #E8F5E9;
+        }
+        body[data-theme="coral"] {
+            --theme-color: #FF5722; --theme-light: #FBE9E7; --btn-op-bg: #FFCCBC; --btn-save-bg: #FF7043; --amount-bg: #FBE9E7;
+        }
+        body[data-theme="blue"] {
+            --theme-color: #2196F3; --theme-light: #E3F2FD; --btn-op-bg: #BBDEFB; --btn-save-bg: #42A5F5; --amount-bg: #E3F2FD;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            position: fixed;
+            background-color: var(--theme-light);
+            color: var(--text-main);
+            transition: background-color 0.2s ease;
+        }
+
+        /* 滿版多分頁滑動架構 */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: calc(env(safe-area-inset-top, 14px) + 4px) 14px calc(env(safe-area-inset-bottom, 14px) + 6px);
+            box-sizing: border-box;
+            transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+            overflow: hidden;
+            background-color: var(--theme-light);
+        }
+
+        .screen.hidden-right {
+            transform: translateX(100%);
+            pointer-events: none;
+        }
+
+        /* 頂部切換模式 (收入 / 負債) */
+        .tabs {
+            display: flex;
+            background: #E0E0E0;
+            border-radius: 12px;
+            padding: 3px;
+            gap: 4px;
+            flex-shrink: 0;
+            height: 38px;
+        }
+
+        .tab {
+            flex: 1;
+            border: none;
+            background: transparent;
+            font-size: 15px;
+            font-weight: bold;
+            color: #757575;
+            border-radius: 9px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s ease;
+        }
+
+        .tab.active.income { background: #27AE60; color: #FFF; }
+        .tab.active.debt { background: #E67E22; color: #FFF; }
+
+        /* 看板統計區 */
+        .summary-dashboard {
+            background-color: #FFFFFF;
+            border: 2px dashed #333333;
+            border-radius: 10px;
+            padding: 5px 8px;
+            margin: 3px 0;
+            font-size: 11px;
+            color: #333;
+            flex-shrink: 0;
+        }
+        .summary-row { display: flex; justify-content: space-between; margin-bottom: 2px; }
+        .summary-row.total {
+            border-top: 1px solid #333;
+            padding-top: 2px;
+            font-weight: bold;
+            font-size: 12px;
+            color: #000;
+        }
+
+        .dashboard-action-group {
+            display: grid;
+            grid-template-columns: 1.2fr 1.2fr 1fr;
+            gap: 4px;
+            margin-top: 4px;
+        }
+
+        .dashboard-action-btn {
+            background: #FFFFFF;
+            border: 1.5px solid #333;
+            color: #333;
+            border-radius: 6px;
+            padding: 4px 0;
+            font-size: 11px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 1px 0 #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .dashboard-action-btn.send { background: #E2EFDA; color: #2E7D32; }
+        .dashboard-action-btn.edit { background: #E3F2FD; color: #1565C0; }
+        .dashboard-action-btn.del { background: #FFEBEE; color: #C62828; }
+
+        /* 表單列 */
+        .form-row {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+            font-size: 12px;
+            flex-shrink: 0;
+            margin: 2px 0;
+        }
+        .form-row input {
+            border: 1.5px solid #333;
+            background: #FFF;
+            border-radius: 8px;
+            padding: 4px 8px;
+            font-size: 12px;
+            outline: none;
+        }
+        .form-row input[type="date"] { width: 125px; flex-shrink: 0; font-weight: bold; }
+        .form-row input[type="text"] { flex: 1; min-width: 0; user-select: text; }
+
+        /* 分類橫向滾動列 */
+        .cat-scroll-box {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            overflow-x: auto;
+            white-space: nowrap;
+            height: 36px;
+            flex-shrink: 0;
+            scrollbar-width: none;
+            margin: 2px 0;
+        }
+        .cat-scroll-box::-webkit-scrollbar { display: none; }
+
+        .cat-chip {
+            padding: 5px 12px;
+            background-color: #FFFFFF;
+            border: 2px solid #333;
+            border-radius: 16px;
+            font-size: 12px;
+            font-weight: bold;
+            color: #333;
+            cursor: pointer;
+            flex-shrink: 0;
+            box-shadow: 0 1px 0 #333;
+            transition: all 0.1s;
+        }
+        .cat-chip.selected {
+            background-color: var(--theme-color);
+            color: #FFF;
+            transform: scale(1.03);
+        }
+
+        .cat-gear-btn {
+            padding: 4px 10px;
+            background-color: #EEE;
+            border: 2px solid #333;
+            border-radius: 16px;
+            font-size: 14px;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        /* 7 顆選色圓點 */
+        .palette-row {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin: 2px 0;
+            flex-shrink: 0;
+        }
+        .palette-dot {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            border: 2px solid #333;
+            cursor: pointer;
+            transition: transform 0.15s;
+        }
+        .palette-dot.active {
+            transform: scale(1.3);
+            border-color: #000;
+            box-shadow: 0 0 4px rgba(0,0,0,0.4);
+        }
+
+        /* 金額螢幕 */
+        .amount-display {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: var(--amount-bg);
+            border: 2px solid #333;
+            border-radius: 10px;
+            padding: 4px 12px;
+            font-size: 26px;
+            font-weight: bold;
+            color: #333;
+            height: 46px;
+            flex-shrink: 0;
+            box-shadow: 0 1px 0 #333;
+            margin: 2px 0;
+        }
+        .amount-text {
+            overflow-x: auto;
+            white-space: nowrap;
+            max-width: 85%;
+            text-align: right;
+        }
+
+        /* 計算機按鍵盤 */
+        .calculator-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            gap: 6px;
+            flex: 1;
+            min-height: 0;
+            margin: 3px 0;
+        }
+
+        .calc-btn {
+            font-size: 20px;
+            font-weight: bold;
+            border: 2px solid #333;
+            border-radius: 10px;
+            cursor: pointer;
+            background-color: var(--btn-num-bg);
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 2px 0 #333;
+            transition: transform 0.05s, background 0.1s;
+        }
+        .calc-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 0 0 #333;
+        }
+        .calc-btn.op { background-color: var(--btn-op-bg); font-size: 20px; }
+        .calc-btn.equal { background-color: #9BC2E6; }
+        .calc-btn.backspace { background-color: #FCE4D6; color: #C00000; }
+
+        /* 底部儲存列 */
+        .bottom-actions {
+            display: grid;
+            grid-template-columns: 3fr 1fr;
+            gap: 6px;
+            height: 46px;
+            flex-shrink: 0;
+        }
+        .save-btn {
+            background-color: var(--btn-save-bg);
+            border: 2px solid #333;
+            border-radius: 10px;
+            font-size: 17px;
+            font-weight: bold;
+            color: #333;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 2px 0 #333;
+        }
+        .save-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 0 0 #333;
+        }
+
+        /* 共用頂部返回列 */
+        .subpage-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 40px;
+            margin-bottom: 10px;
+            flex-shrink: 0;
+        }
+        .back-btn {
+            background: #FFF;
+            border: 2px solid #333;
+            border-radius: 8px;
+            padding: 5px 12px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 1px 0 #333;
+        }
+        .subpage-title { font-size: 17px; font-weight: bold; }
+
+        /* 分頁：明細與修改清單 */
+        .record-manage-list {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding-right: 2px;
+        }
+
+        .record-card {
+            background: #FFF;
+            border: 2px solid #333;
+            border-radius: 10px;
+            padding: 8px 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 1.5px 0 #333;
+        }
+
+        .record-card-info {
+            flex: 1;
+            overflow: hidden;
+        }
+        .record-badge {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: bold;
+            color: #FFF;
+            margin-right: 4px;
+        }
+        .record-badge.income { background-color: #27AE60; }
+        .record-badge.debt { background-color: #E67E22; }
+
+        .record-main-text {
+            font-size: 14px;
+            font-weight: bold;
+            margin-top: 2px;
+        }
+        .record-note-text {
+            font-size: 11px;
+            color: #777;
+            margin-top: 1px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .record-card-actions {
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+            margin-left: 8px;
+        }
+
+        .card-action-btn {
+            border: 1.5px solid #333;
+            border-radius: 6px;
+            padding: 5px 8px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 1px 0 #333;
+        }
+        .card-action-btn.edit { background: #FFF9C4; color: #F57F17; }
+        .card-action-btn.del { background: #FFCDD2; color: #C62828; }
+
+        /* 分頁：分類設定 */
+        .setting-box {
+            background: #FFF;
+            border: 2px solid #333;
+            border-radius: 12px;
+            padding: 14px;
+            margin-bottom: 12px;
+            box-shadow: 0 2px 0 #333;
+        }
+        .tag-list-wrap {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            max-height: 200px;
+            overflow-y: auto;
+            margin-bottom: 12px;
+            padding: 2px;
+        }
+        .tag-pill {
+            display: inline-flex;
+            align-items: center;
+            background: #F0F0F0;
+            border: 2px solid #333;
+            padding: 6px 14px;
+            border-radius: 16px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .tag-pill.selected-for-delete {
+            background: #FFCDD2;
+            border-color: #D32F2F;
+            color: #C62828;
+            box-shadow: 0 0 0 2px #EF5350;
+        }
+        .manage-actions-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .manage-btn {
+            padding: 8px 0;
+            font-size: 14px;
+            font-weight: bold;
+            border: 2px solid #333;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 2px 0 #333;
+        }
+        .manage-btn.btn-del-selected { background: #FFCDD2; color: #C62828; }
+        .manage-btn.btn-save-settings { background: #BBDEFB; color: #1565C0; }
+
+        .add-box {
+            display: flex;
+            gap: 6px;
+            border-top: 1px dashed #CCC;
+            padding-top: 10px;
+        }
+        .add-box input {
+            flex: 1;
+            border: 2px solid #333;
+            border-radius: 8px;
+            padding: 7px 10px;
+            font-size: 13px;
+            outline: none;
+            user-select: text;
+        }
+        .add-box button {
+            background: var(--theme-color);
+            color: #FFF;
+            border: 2px solid #333;
+            border-radius: 8px;
+            padding: 7px 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body data-theme="yellow">
+
+<!-- 分頁 1：主記帳畫面 -->
+<div class="screen" id="main-screen">
+    <!-- 1. 頁籤 (收入 / 負債) -->
+    <div class="tabs">
+        <button class="tab active income" id="tab-income" onclick="switchTab('income')">收入</button>
+        <button class="tab debt" id="tab-debt" onclick="switchTab('debt')">負債</button>
+    </div>
+
+    <!-- 2. 看板區 -->
+    <div class="summary-dashboard">
+        <div class="summary-row"><span>📈 本月總收入:</span><span id="sum-income">$0</span></div>
+        <div class="summary-row"><span>⚠️ 未結總負債:</span><span id="sum-debt">$0</span></div>
+        <div class="summary-row total"><span>💰 預估淨資產:</span><span id="sum-net">$0</span></div>
+        
+        <div class="dashboard-action-group">
+            <button class="dashboard-action-btn send" onclick="sendRecordsToLINE()">📋 傳送明細</button>
+            <button class="dashboard-action-btn edit" onclick="openRecordsScreen()">📝 明細/修改</button>
+            <button class="dashboard-action-btn del" onclick="clearAllDataFromSystem()">💥 全清空</button>
+        </div>
+    </div>
+
+    <!-- 3. 日期與說明 -->
+    <div class="form-row">
+        <input type="date" id="date-picker">
+        <input type="text" id="description" placeholder="備註說明 (選填)...">
+    </div>
+
+    <!-- 4. 橫向滑動分類列 (含齒輪設定按鈕) -->
+    <div class="cat-scroll-box" id="categories-container"></div>
+
+    <!-- 5. 7 顆獨立調色盤圓點 -->
+    <div class="palette-row">
+        <div class="palette-dot active" style="background:#F5A623;" onclick="setTheme('yellow', this)"></div>
+        <div class="palette-dot" style="background:#E91E63;" onclick="setTheme('pink', this)"></div>
+        <div class="palette-dot" style="background:#9C27B0;" onclick="setTheme('purple', this)"></div>
+        <div class="palette-dot" style="background:#795548;" onclick="setTheme('brown', this)"></div>
+        <div class="palette-dot" style="background:#4CAF50;" onclick="setTheme('green', this)"></div>
+        <div class="palette-dot" style="background:#FF5722;" onclick="setTheme('coral', this)"></div>
+        <div class="palette-dot" style="background:#2196F3;" onclick="setTheme('blue', this)"></div>
+    </div>
+
+    <!-- 6. 金額螢幕 -->
+    <div class="amount-display">
+        <span>$</span>
+        <span class="amount-text" id="display-value">0</span>
+    </div>
+
+    <!-- 7. 計算機按鍵盤 -->
+    <div class="calculator-grid">
+        <button class="calc-btn" onclick="inputNum('7')">7</button>
+        <button class="calc-btn" onclick="inputNum('8')">8</button>
+        <button class="calc-btn" onclick="inputNum('9')">9</button>
+        <button class="calc-btn op" onclick="setOp('÷')">÷</button>
+
+        <button class="calc-btn" onclick="inputNum('4')">4</button>
+        <button class="calc-btn" onclick="inputNum('5')">5</button>
+        <button class="calc-btn" onclick="inputNum('6')">6</button>
+        <button class="calc-btn op" onclick="setOp('×')">×</button>
+
+        <button class="calc-btn" onclick="inputNum('1')">1</button>
+        <button class="calc-btn" onclick="inputNum('2')">2</button>
+        <button class="calc-btn" onclick="inputNum('3')">3</button>
+        <button class="calc-btn op" onclick="setOp('-')">-</button>
+
+        <button class="calc-btn" onclick="inputNum('0')">0</button>
+        <button class="calc-btn" onclick="inputNum('.')">.</button>
+        <button class="calc-btn backspace" onclick="backspace()">⌫</button>
+        <button class="calc-btn op" onclick="setOp('+')">+</button>
+    </div>
+
+    <!-- 8. 底部操作按鈕 -->
+    <div class="bottom-actions">
+        <button class="save-btn" id="btn-save" onclick="saveData()">儲存</button>
+        <button class="calc-btn equal" onclick="calculate()">=</button>
+    </div>
+</div>
+
+<!-- 分頁 2：歷史紀錄明細與修改分頁 -->
+<div class="screen hidden-right" id="records-screen">
+    <div class="subpage-header">
+        <button class="back-btn" onclick="closeSubScreen('records-screen')">〈 返回首頁</button>
+        <span class="subpage-title">紀錄明細與修改</span>
+        <div style="width: 70px;"></div>
+    </div>
+
+    <div class="record-manage-list" id="records-list-container">
+        <!-- 動態渲染所有紀錄卡片 -->
+    </div>
+</div>
+
+<!-- 分頁 3：分類管理設定分頁 -->
+<div class="screen hidden-right" id="settings-screen">
+    <div class="subpage-header">
+        <button class="back-btn" onclick="closeSubScreen('settings-screen')">〈 返回首頁</button>
+        <span class="subpage-title">分類文字管理</span>
+        <div style="width: 70px;"></div>
+    </div>
+
+    <div style="flex:1; overflow-y:auto;">
+        <div class="setting-box">
+            <div style="font-size: 14px; font-weight: bold; margin-bottom: 6px;" id="setting-type-title">🏷️ 分類管理</div>
+            <div style="font-size: 12px; color: #666; margin-bottom: 10px;">點選文字標籤即可選取，再按下方「刪除」即可移除：</div>
+            
+            <div class="tag-list-wrap" id="manage-tag-list"></div>
+
+            <div class="manage-actions-row">
+                <button class="manage-btn btn-save-settings" onclick="closeSubScreen('settings-screen')">儲存</button>
+                <button class="manage-btn btn-del-selected" onclick="deleteSelectedCategories()">刪除</button>
+            </div>
+
+            <div class="add-box">
+                <input type="text" id="new-cat-input" placeholder="輸入新分類名稱...">
+                <button onclick="addNewCategory()">+ 新增</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ⭕ 你的 Apps Script 部署網址
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbw6gjHMkvcbk_5vDfJgHrXEw3v_C0jsCbzuUZiCAf3PbsIKUk1pBTLqWjzjTU6xlecC6A/exec";
+
+    let currentUserId = "";
+
+    // 預設分類
+    let defaultCategories = {
+        income: ['薪水', '郵局', '台新銀行', '富邦銀行', '第一銀行', '元大銀行', '暫存放置男友', '兆豐銀行', '玉山銀行', '台新子帳號'],
+        debt: ['就學貸款', '信用貸款', '信用卡(富邦)'] 
+    };
+
+    let categoriesData = JSON.parse(localStorage.getItem('my_categories_data_v4')) || defaultCategories;
+
+    let currentType = 'income';
+    let selectedCategory = '';
+    let selectedToDelete = [];
+    let systemRecords = [];
+    
+    let displayValue = '0';
+    let previousValue = '';
+    let currentOperator = null;
+    let shouldResetDisplay = false;
+
+    window.onload = async function() {
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('date-picker').value = today;
+        
+        const savedTheme = localStorage.getItem('my_app_theme') || 'yellow';
+        applyTheme(savedTheme);
+
+        renderCategories();
+        await initUserId();
+        fetchSummaryData(); 
+    };
+
+    async function initUserId() {
+        const urlParams = new URLSearchParams(window.location.search);
+        let uid = urlParams.get('userId') || urlParams.get('user_id') || urlParams.get('uid');
+
+        if (uid) {
+            localStorage.setItem('ledger_user_id', uid);
+            currentUserId = uid;
+        } else {
+            currentUserId = localStorage.getItem('ledger_user_id') || "";
+        }
+    }
+
+    function saveCategoriesToStorage() {
+        localStorage.setItem('my_categories_data_v4', JSON.stringify(categoriesData));
+    }
+
+    // 切換模式 (收入 / 負債)
+    function switchTab(type) {
+        currentType = type;
+        selectedCategory = '';
+        
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active', 'income', 'debt'));
+        const activeTab = document.getElementById(`tab-${type}`);
+        activeTab.classList.add('active', type);
+        
+        renderCategories();
+        clearAll();
+    }
+
+    // 渲染滑動分類按鈕
+    function renderCategories() {
+        const container = document.getElementById('categories-container');
+        container.innerHTML = '';
+        
+        const list = categoriesData[currentType] || [];
+        list.forEach(cat => {
+            const btn = document.createElement('button');
+            btn.className = 'cat-chip' + (selectedCategory === cat ? ' selected' : '');
+            btn.textContent = cat;
+            btn.onclick = () => {
+                if (selectedCategory === cat) {
+                    selectedCategory = '';
+                    btn.classList.remove('selected');
+                } else {
+                    document.querySelectorAll('.cat-chip').forEach(b => b.classList.remove('selected'));
+                    selectedCategory = cat;
+                    btn.classList.add('selected');
+                }
+            };
+            container.appendChild(btn);
+        });
+
+        // 齒輪按鈕
+        const gearBtn = document.createElement('button');
+        gearBtn.className = 'cat-gear-btn';
+        gearBtn.textContent = '⚙️';
+        gearBtn.onclick = () => openSettings();
+        container.appendChild(gearBtn);
+    }
+
+    // 分頁開關控制
+    function openRecordsScreen() {
+        renderRecordsList();
+        document.getElementById('records-screen').classList.remove('hidden-right');
+    }
+
+    function openSettings() {
+        selectedToDelete = [];
+        const typeChinese = currentType === 'income' ? '收入' : '負債';
+        document.getElementById('setting-type-title').textContent = `🏷️ 【${typeChinese}】文字標籤管理`;
+        renderManageList();
+        document.getElementById('settings-screen').classList.remove('hidden-right');
+    }
+
+    function closeSubScreen(screenId) {
+        document.getElementById(screenId).classList.add('hidden-right');
+        renderCategories();
+    }
+
+    // 渲染紀錄明細列表 (在第二分頁)
+    function renderRecordsList() {
+        const container = document.getElementById('records-list-container');
+        container.innerHTML = '';
+
+        if (systemRecords.length === 0) {
+            container.innerHTML = '<div style="text-align:center; padding: 40px 0; color:#888; font-size:13px;">目前沒有任何明細紀錄喔！</div>';
+            return;
+        }
+
+        systemRecords.forEach((item, index) => {
+            const card = document.createElement('div');
+            card.className = 'record-card';
+            
+            const isIncome = item.type === '收入';
+            const badgeClass = isIncome ? 'income' : 'debt';
+            const noteStr = (item.description && item.description !== '無說明') ? item.description : '無備註';
+
+            card.innerHTML = `
+                <div class="record-card-info">
+                    <div>
+                        <span class="record-badge ${badgeClass}">${item.type}</span>
+                        <span style="font-size:12px; color:#888;">${item.date || ''}</span>
+                    </div>
+                    <div class="record-main-text">${item.category}: <span style="color:#D32F2F;">$${item.amount}</span></div>
+                    <div class="record-note-text">說明：${noteStr}</div>
+                </div>
+                <div class="record-card-actions">
+                    <button class="card-action-btn edit" onclick="editRecordItem(${index})">✏️ 修改</button>
+                    <button class="card-action-btn del" onclick="deleteRecordItem(${index})">🗑️ 刪除</button>
+                </div>
+            `;
+            container.appendChild(card);
+        });
+    }
+
+    // 修改單筆紀錄
+    function editRecordItem(index) {
+        const item = systemRecords[index];
+        const newAmount = prompt(`請輸入【${item.category}】的新金額：`, item.amount);
+        if (newAmount === null) return;
+
+        const parsedAmount = parseFloat(newAmount);
+        if (isNaN(parsedAmount) || parsedAmount <= 0) {
+            alert('請輸入有效的數字金額！');
+            return;
+        }
+
+        const newDesc = prompt(`請輸入備註說明（若不修改請保留）：`, item.description || '');
+        if (newDesc === null) return;
+
+        // 發送更新請求至 Apps Script
+        fetch(GAS_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+                action: "updateRow",
+                rowIndex: item.row,
+                amount: parsedAmount,
+                description: newDesc.trim(),
+                userId: currentUserId
+            })
+        })
+        .then(res => res.json())
+        .then(() => {
+            alert('✅ 金額已成功修改並同步至試算表！');
+            fetchSummaryData(() => renderRecordsList());
+        })
+        .catch(() => {
+            // 後端若未特別實作 updateRow，自動採 先刪後增 兼容處理
+            fetch(GAS_URL, {
+                method: 'POST',
+                body: JSON.stringify({ action: "deleteRow", rowIndex: item.row, userId: currentUserId })
+            }).then(() => {
+                fetch(GAS_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: "appendRow",
+                        date: item.date || new Date().toISOString().split('T')[0],
+                        typeText: item.type,
+                        category: item.category,
+                        description: newDesc.trim(),
+                        amount: parsedAmount,
+                        userId: currentUserId
+                    })
+                }).then(() => {
+                    alert('✅ 金額已成功修改並同步至試算表！');
+                    fetchSummaryData(() => renderRecordsList());
+                });
+            });
+        });
+    }
+
+    // 刪除單筆紀錄
+    function deleteRecordItem(index) {
+        const item = systemRecords[index];
+        if (confirm(`確定要刪除【${item.type} | ${item.category} $${item.amount}】這筆紀錄嗎？`)) {
+            fetch(GAS_URL, {
+                method: 'POST',
+                body: JSON.stringify({ action: "deleteRow", rowIndex: item.row, userId: currentUserId })
+            })
+            .then(res => res.json())
+            .then(() => {
+                alert('已成功刪除！');
+                fetchSummaryData(() => renderRecordsList());
+            });
+        }
+    }
+
+    // 分類管理渲染
+    function renderManageList() {
+        const listEl = document.getElementById('manage-tag-list');
+        listEl.innerHTML = '';
+        const list = categoriesData[currentType] || [];
+
+        list.forEach((item) => {
+            const pill = document.createElement('div');
+            const isSelected = selectedToDelete.includes(item);
+            pill.className = 'tag-pill' + (isSelected ? ' selected-for-delete' : '');
+            pill.textContent = item;
+            
+            pill.onclick = () => {
+                if (selectedToDelete.includes(item)) {
+                    selectedToDelete = selectedToDelete.filter(i => i !== item);
+                } else {
+                    selectedToDelete.push(item);
+                }
+                renderManageList();
+            };
+            listEl.appendChild(pill);
+        });
+    }
+
+    function deleteSelectedCategories() {
+        if (selectedToDelete.length === 0) {
+            alert('請先點選想要刪除的文字標籤！');
+            return;
+        }
+
+        if (confirm(`確定要刪除選中的 ${selectedToDelete.length} 個分類嗎？`)) {
+            categoriesData[currentType] = categoriesData[currentType].filter(item => !selectedToDelete.includes(item));
+            if (selectedToDelete.includes(selectedCategory)) {
+                selectedCategory = '';
+            }
+            selectedToDelete = [];
+            saveCategoriesToStorage();
+            renderManageList();
+        }
+    }
+
+    function addNewCategory() {
+        const input = document.getElementById('new-cat-input');
+        const val = input.value.trim();
+        if (val && !categoriesData[currentType].includes(val)) {
+            categoriesData[currentType].push(val);
+            saveCategoriesToStorage();
+            input.value = '';
+            renderManageList();
+        } else if (categoriesData[currentType].includes(val)) {
+            alert('此分類名稱已存在！');
+        }
+    }
+
+    // 主題配色設定
+    function setTheme(themeName, el) {
+        document.querySelectorAll('.palette-dot').forEach(d => d.classList.remove('active'));
+        if (el) el.classList.add('active');
+        applyTheme(themeName);
+    }
+
+    function applyTheme(themeName) {
+        document.body.setAttribute('data-theme', themeName);
+        localStorage.setItem('my_app_theme', themeName);
+    }
+
+    // 資料同步與獲取
+    function fetchSummaryData(callback) {
+        if (!GAS_URL || GAS_URL.includes("YOUR_DEPLOYED_SCRIPT_ID")) return;
+        
+        const requestUrl = currentUserId ? `${GAS_URL}?userId=${encodeURIComponent(currentUserId)}` : GAS_URL;
+
+        fetch(requestUrl)
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "error" || data.message === "無法找到該用戶") return;
+            document.getElementById('sum-income').textContent = `$${data.income || 0}`;
+            document.getElementById('sum-debt').textContent = `$${data.debt || 0}`;
+            document.getElementById('sum-net').textContent = `$${data.net || 0}`;
+            systemRecords = data.records || [];
+            if (callback) callback();
+        }).catch(err => console.log("連線載入中...", err));
+    }
+
+    function sendRecordsToLINE() {
+        if (systemRecords.length === 0) {
+            alert('目前雲端帳本裡面沒有任何紀錄可供傳送喔！');
+            return;
+        }
+
+        let lines = ["📊 【雲端帳本紀錄明細清單】", "----------------------"];
+        systemRecords.forEach((item, index) => {
+            let descText = (item.description && item.description !== '無說明') ? ` (${item.description})` : '';
+            lines.push(`${index + 1}. [${item.type}] ${item.category}: $${item.amount}元${descText}`);
+        });
+
+        const incText = document.getElementById('sum-income').textContent;
+        const debtText = document.getElementById('sum-debt').textContent;
+        const netText = document.getElementById('sum-net').textContent;
+
+        lines.push("----------------------");
+        lines.push(`📈 總收入: ${incText}`);
+        lines.push(`⚠️ 總負債: ${debtText}`);
+        lines.push(`💰 淨資產: ${netText}`);
+
+        const fullText = lines.join("\n");
+
+        if (navigator.share) {
+            navigator.share({ title: '雲端帳本紀錄明細', text: fullText }).catch(() => fallbackCopy(fullText));
+        } else {
+            fallbackCopy(fullText);
+        }
+    }
+
+    function fallbackCopy(text) {
+        const dummy = document.createElement("textarea");
+        document.body.appendChild(dummy);
+        dummy.value = text;
+        dummy.select();
+        document.execCommand("copy");
+        document.body.removeChild(dummy);
+        alert("✅ 明細文字已成功複製到剪貼簿！可直接至 LINE 貼上傳送。");
+    }
+
+    function clearAllDataFromSystem() {
+        if (confirm('⚠️ 警告：確定要清空所有試算表內的記帳紀錄嗎？')) {
+            fetch(GAS_URL, {
+                method: 'POST',
+                body: JSON.stringify({ action: "clearAllData", userId: currentUserId })
+            })
+            .then(res => res.json())
+            .then(() => {
+                alert('所有紀錄已清空，看板金額已歸零！');
+                fetchSummaryData();
+            });
+        }
+    }
+
+    // 計算機運算
+    function inputNum(num) {
+        if (displayValue === '0' && num !== '.' || shouldResetDisplay) {
+            displayValue = num; shouldResetDisplay = false;
+        } else {
+            if (num === '.' && displayValue.includes('.')) return;
+            displayValue += num;
+        }
+        document.getElementById('display-value').textContent = displayValue;
+    }
+
+    function backspace() {
+        if (shouldResetDisplay) return;
+        displayValue = displayValue.length > 1 ? displayValue.slice(0, -1) : '0';
+        document.getElementById('display-value').textContent = displayValue;
+    }
+
+    function setOp(op) {
+        if (currentOperator !== null) calculate();
+        previousValue = displayValue; currentOperator = op; shouldResetDisplay = true;
+    }
+
+    function calculate() {
+        if (currentOperator === null || shouldResetDisplay) return;
+        let result = 0;
+        const prev = parseFloat(previousValue);
+        const current = parseFloat(displayValue);
+        switch (currentOperator) {
+            case '+': result = prev + current; break;
+            case '-': result = prev - current; break;
+            case '×': result = prev * current; break;
+            case '÷': current === 0 ? result = '錯誤' : result = prev / current; break;
+        }
+        displayValue = typeof result === 'number' ? parseFloat(result.toFixed(8)).toString() : result;
+        currentOperator = null;
+        document.getElementById('display-value').textContent = displayValue;
+    }
+
+    function clearAll() {
+        displayValue = '0'; previousValue = ''; currentOperator = null; shouldResetDisplay = false;
+        document.getElementById('display-value').textContent = displayValue;
+    }
+
+    // 儲存紀錄
+    function saveData() {
+        const date = document.getElementById('date-picker').value;
+        const description = document.getElementById('description').value.trim();
+        let typeText = currentType === 'income' ? '收入' : '負債';
+        
+        if (!selectedCategory) { alert('請選擇一個分類！'); return; }
+        if (parseFloat(displayValue) <= 0 || displayValue === '錯誤') { alert('請輸入有效的金額！'); return; }
+
+        const saveBtn = document.getElementById('btn-save');
+        saveBtn.textContent = "儲存中..."; saveBtn.disabled = true;
+
+        const payload = { 
+            action: "appendRow", 
+            date: date, 
+            typeText: typeText, 
+            category: selectedCategory, 
+            description: description, 
+            amount: displayValue,
+            userId: currentUserId 
+        };
+
+        fetch(GAS_URL, { method: 'POST', body: JSON.stringify(payload) })
+        .then(res => res.json())
+        .then(resData => {
+            alert(`【記帳成功】已同步更新雲端試算表！`);
+            clearAll();
+            document.getElementById('description').value = '';
+            saveBtn.textContent = "儲存"; saveBtn.disabled = false;
+            fetchSummaryData(); 
+        })
+        .catch(err => {
+            alert('連線失敗，請檢查網路或稍後再試！');
+            saveBtn.textContent = "儲存"; saveBtn.disabled = false;
+        });
+    }
+</script>
+</body>
+</html>
